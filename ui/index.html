@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark light">
+  <title>Veyro</title>
+  <link rel="icon" type="image/png" href="brand-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell" id="app-shell">
+    <div class="aurora" aria-hidden="true">
+      <span class="blob blob-a"></span>
+      <span class="blob blob-b"></span>
+      <span class="blob blob-c"></span>
+    </div>
+    <aside class="sidebar">
+      <div class="brand" data-tauri-drag-region>
+        <div class="brand-mark" aria-hidden="true">
+          <img src="brand-icon.png" alt="">
+        </div>
+        <div class="brand-copy" data-tauri-drag-region>
+          <div class="brand-name" data-tauri-drag-region>Veyro</div>
+        </div>
+      </div>
+      <nav class="nav" id="nav" aria-label="主导航"></nav>
+      <div class="sidebar-foot">
+        <div class="mini-profile" id="sidebar-profile"></div>
+        <div class="side-engine" id="sidebar-engine"></div>
+      </div>
+    </aside>
+    <section class="workspace">
+      <header class="titlebar" id="titlebar" data-tauri-drag-region>
+        <div class="titlebar-copy" data-tauri-drag-region>
+          <span class="titlebar-dot" data-tauri-drag-region></span>
+          <span id="window-title" data-tauri-drag-region>仪表盘</span>
+        </div>
+        <div class="window-controls">
+          <button class="win-btn" id="win-min" aria-label="最小化" title="最小化"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
+          <button class="win-btn" id="win-max" aria-label="最大化" title="最大化"><svg viewBox="0 0 12 12" width="12" height="12"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.15"/></svg></button>
+          <button class="win-btn win-close" id="win-close" aria-label="关闭" title="关闭"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></button>
+        </div>
+      </header>
+      <main class="view" id="view">
+        <div class="boot-screen"><div class="boot-orb"></div><div class="boot-title">正在唤醒 Veyro</div><div class="boot-sub">加载节点、订阅与内核状态…</div></div>
+      </main>
+    </section>
+    <div id="modal-root"></div>
+    <div id="toast-root" aria-live="polite"></div>
+  </div>
+  <script src="icons.js"></script>
+  <script src="core.js"></script>
+  <script src="pages-main.js"></script>
+  <script src="pages-extra.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

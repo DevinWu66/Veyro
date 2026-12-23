@@ -1,0 +1,117 @@
+# Veyro
+
+**Veyro** 是一款面向 Windows 的桌面代理客户端，使用 **Rust + Tauri 2** 构建。它把 sing-box / Xray 内核管理、系统代理、TUN 虚拟网卡、订阅与节点管理、实时流量监测，整合进一个克制、精致的深蓝黑科技风桌面界面。
+
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?logo=windows11&logoColor=white)](#系统要求)
+[![Rust](https://img.shields.io/badge/Rust-1.82%2B-orange?logo=rust&logoColor=white)](#从源码构建)
+[![Tauri](https://img.shields.io/badge/Tauri-2.x-24C8DB?logo=tauri&logoColor=white)](#技术栈)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](LICENSE)
+
+简体中文 | [English](README_EN.md)
+
+![Veyro Dashboard 深色主题](docs/screenshots/dashboard-dark.png)
+
+> 截图来自 Veyro v0.1.0 的真实渲染界面。为保护隐私，节点服务器地址、公网出口 IP 与订阅服务名称已打码。
+
+## 下载发行版
+
+前往 **[GitHub Releases](https://github.com/DevinWu66/Veyro/releases/latest)** 下载最新 Windows 发行包：
+
+```text
+Veyro-v0.1.0-windows-x64.zip
+```
+
+发行包已包含主程序、运行所需的内核与 Geo 数据，解压后即可使用：
+
+1. 将压缩包完整解压到一个普通目录，例如 `D:\Apps\Veyro`。
+2. 运行 `Veyro.exe`。首次启动会请求管理员权限，用于创建 TUN 虚拟网卡。
+3. 在「订阅管理」或「代理节点」中添加自己的订阅或节点，选择节点后点击电源按钮连接。
+4. 按需开启「系统代理」或「TUN 虚拟网卡」。
+
+发行包**不包含任何节点、订阅、用户配置或登录凭据**。首次启动会在 `%APPDATA%\Veyro` 创建本地数据目录。每个 Release 同时提供 `.sha256` 校验文件。
+
+## 功能亮点
+
+### 精致的桌面界面
+- 深空蓝黑主视觉，同时提供星云白浅色主题与跟随系统模式。
+- Dashboard 采用清晰的卡片层级：连接 Hero、实时上下行曲线、快捷操作、底部出口 / 节点 / 配置三卡 **4:3:3** 布局。
+- 统一的数字字阶、等宽数字、图标槽、圆角与内边距；减少多余发光，保留蓝色科技感。
+- 侧栏选中态、按钮、分段控件、Toggle、滚动区域与紧凑窗口响应式布局均经过实机打磨。
+
+### 连接与核心管理
+- 支持 **sing-box** 与 **Xray** 内核，自动处理配置生成、启动、停止、重载与异常退出清理。
+- 协议覆盖 VMess、VLESS（TLS / Reality / Vision）、Trojan、Shadowsocks、SOCKS5 / HTTP(S)、Hysteria2、TUIC v5，具体取决于所选内核能力。
+- 分享链接解析：`vmess://`、`vless://`、`trojan://`、`ss://`、`socks5://`、`http(s)://`、`hysteria2://`、`hy2://`、`tuic://`。
+- 支持规则分流、全局代理、直连三种路由模式，以及绕过局域网、大陆直连、广告拦截和自定义规则。
+
+### 系统集成
+- **系统代理**：通过 WinINet 设置并刷新，关闭时恢复原始系统代理配置。
+- **TUN 虚拟网卡**：自动创建 `Veyro` 适配器并接管系统流量；主程序以管理员权限运行以满足 Wintun 要求。
+- **全机实时流量**：采样 Windows 物理网卡收发计数，核心停止时仍持续显示整机上下行速度与本机累计流量。
+- **系统托盘**：显示主窗口、系统代理、路由模式、TUN、节点切换、内核启停/重载、经代理更新订阅、从剪贴板导入、复制代理命令、退出。
+
+### 节点、订阅与诊断
+- 节点搜索、排序、分组、复制、批量导入、编辑与延迟/测速展示。
+- 订阅更新、用量与到期信息、失败原因提示；支持经代理更新。
+- 当前出口按实际生效路径显示：核心运行且系统代理或 TUN 接管流量时查询代理出口，否则查询本机直连出口。
+- 原生 IP 信息页支持经代理 / 直连诊断查询、IP 评分、运营商、时区与坐标展示；同时保留内嵌第三方 IP 查询页面。
+- 运行日志实时采集、级别过滤与清空。
+
+## 系统要求
+
+- Windows 10 / 11 x64（推荐 Windows 11）。
+- Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。
+- 管理员权限：用于 TUN 虚拟网卡创建、系统代理配置及内核进程管理。
+
+## 技术栈
+
+| 层 | 技术 |
+| --- | --- |
+| 桌面壳 | Tauri 2 |
+| 核心控制面 | Rust workspace：`veyro-core` |
+| 界面 | 原生 HTML / CSS / JavaScript，静态资源内嵌进可执行文件 |
+| 上游内核 | sing-box 1.14.10、Xray 26.11.9、Wintun、Geo 数据 |
+| 持久化 | `%APPDATA%\Veyro` 下的本地 JSON 配置，带原子写入与损坏备份 |
+
+## 从源码构建
+
+环境要求：Windows x64、Rust 1.82+（stable）、MSVC Build Tools、WebView2 Runtime。界面不需要 npm 或 Node 构建步骤。
+
+```powershell
+git clone https://github.com/DevinWu66/Veyro.git
+cd Veyro
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1
+```
+
+脚本会运行 `veyro-core` 测试、构建 release 可执行文件，并将程序、runtime、图标、许可证与 README 组装到 `dist\Veyro`。仓库的 `runtime/bin` 已包含上游内核与规则数据；如需单独运行测试：
+
+```powershell
+cargo test -p veyro-core
+```
+
+首次构建需要从 Cargo 源下载依赖，耗时取决于网络与机器性能。前端资源在编译时嵌入，修改 `ui/` 后需要重新执行构建。
+
+## 目录结构
+
+```text
+Veyro/
+├─ Cargo.toml / Cargo.lock          Rust workspace 与依赖锁定
+├─ crates/veyro-core/               配置生成、链接解析、存储、系统集成、服务状态机
+├─ src-tauri/                       Tauri 壳、命令、托盘、窗口清单与图标
+├─ ui/                              原生前端界面与视觉资源
+├─ runtime/bin/                     sing-box、Xray、Geo 数据与 Wintun
+├─ docs/brand/                      品牌图标源文件
+├─ docs/screenshots/                README 展示截图（敏感信息已打码）
+└─ scripts/                         构建、图标生成与快捷方式脚本
+```
+
+## 隐私说明
+
+- 节点、订阅地址、内核配置与日志保存在本机数据目录，不会随源码或发行包分发。
+- 应用不包含统计或遥测 SDK。
+- 查询出口信息时会请求第三方 IP 服务；访问内嵌 IP 页面会加载第三方网站；更新订阅时会访问你配置的订阅地址。这些请求由对应功能触发。
+- 公开仓库中的截图已对节点地址、公网 IP、订阅服务名称进行马赛克处理；源码中不包含真实订阅或节点凭据。
+
+## 第三方组件与许可
+
+Veyro 自身以 **GPL-3.0-only** 发布，见 [LICENSE](LICENSE)。随包提供的 sing-box、Xray、Wintun 及 Geo 数据归各自上游项目所有，并遵循其随附许可证；详见 `runtime/bin` 中的 LICENSE 文件。使用本项目及上游内核时请遵守当地适用法律法规。
