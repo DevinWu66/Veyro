@@ -24,6 +24,37 @@ async function refreshAfterFailure() {
   } catch (_) {}
 }
 
+function persistThemePreference(theme) {
+  // Appearance is a top-level preference: apply it immediately and persist it
+  // without touching any other unsaved settings draft fields.
+  const seq = (state.themeSaveSeq || 0) + 1;
+  state.themeSaveSeq = seq;
+  const run = (state.themeSave || Promise.resolve()).catch(() => {}).then(async () => {
+    const saved = await api('update_settings', { settings: Object.assign({}, state.db.settings, { theme }) });
+    state.db = saved;
+    if (seq !== state.themeSaveSeq) return saved;
+    const draftNeedsSync = !!(state.settingsDraft && state.settingsDraft.theme !== theme);
+    if (state.settingsDraft) state.settingsDraft.theme = theme;
+    applyAppearance();
+    if (state.page === 'settings') {
+      if (draftNeedsSync) renderCurrent();
+      else {
+        const dirty = $('#settings-dirty');
+        if (dirty) dirty.style.display = settingsDirty() ? 'inline-flex' : 'none';
+      }
+    }
+    return saved;
+  });
+  state.themeSave = run.catch(() => {});
+  run.catch((error) => {
+    if (seq !== state.themeSaveSeq) return;
+    if (state.settingsDraft) state.settingsDraft.theme = state.db.settings.theme;
+    applyAppearance();
+    if (state.page === 'settings') renderCurrent();
+    toast('外观保存失败：' + cleanError(error), 'error', 5600);
+  });
+}
+
 async function persistSettings(next, message, resetDraft) {
   try {
     const saved = await api('update_settings', { settings: next });
@@ -446,9 +477,11 @@ async function handleClick(event) {
     }
     case 'pick-theme': {
       const draft = ensureSettingsDraft();
-      draft.theme = actionEl.dataset.theme || 'system';
-      applyAppearance(draft.theme);
+      const theme = actionEl.dataset.theme || 'system';
+      draft.theme = theme;
+      applyAppearance(theme);
       renderCurrent();
+      persistThemePreference(theme);
       break;
     }
     case 'pick-engine': {

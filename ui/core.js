@@ -28,7 +28,7 @@ const state = {
   testingIds: new Set(),
   speedTestingIds: new Set(),
   testAbort: false,
-  ipView: 'web',
+  ipView: 'native',
   ipOverlayVisible: false,
   ipOverlayError: null,
   profileSort: 'default',
@@ -274,10 +274,11 @@ function paintLive() {
   $$('[data-live="speed-up-unit"]').forEach((el) => { el.textContent = up.unit; });
   $$('[data-live="speed-down-total"]').forEach((el) => { el.textContent = '本机累计 ' + formatBytes(cur.downloadTotal || 0); });
   $$('[data-live="speed-up-total"]').forEach((el) => { el.textContent = '本机累计 ' + formatBytes(cur.uploadTotal || 0); });
-  // Theme-aware chart ink: brighter signals on deep navy, deeper ink on light surfaces.
-  const lightChart = document.documentElement.dataset.theme === 'light';
-  drawSpark('spark-down', state.samplesDown, lightChart ? '#109d7d' : '#34e6c8');
-  drawSpark('spark-up', state.samplesUp, lightChart ? '#3b6fe8' : '#8b9bff');
+  // Theme-aware chart ink comes from the same CSS tokens as the rest of the UI.
+  const rootStyle = getComputedStyle(document.documentElement);
+  const chartToken = (name, fallback) => rootStyle.getPropertyValue(name).trim() || fallback;
+  drawSpark('spark-down', state.samplesDown, chartToken('--chart-down', '#70A39A'));
+  drawSpark('spark-up', state.samplesUp, chartToken('--chart-up', '#789BB5'));
 }
 function drawSpark(id, values, color) {
   const linePath = document.getElementById(id);
@@ -316,7 +317,11 @@ function drawSpark(id, values, color) {
     const gradient = svg.querySelector('linearGradient');
     area.setAttribute('d', d + ' L ' + w + ' ' + h + ' L 0 ' + h + ' Z');
     if (gradient) {
-      gradient.querySelectorAll('stop').forEach((stop) => stop.setAttribute('stop-color', color));
+      const lightFill = document.documentElement.dataset.theme === 'light';
+      gradient.querySelectorAll('stop').forEach((stop, index) => {
+        stop.setAttribute('stop-color', color);
+        stop.setAttribute('stop-opacity', index === 0 ? (lightFill ? '.11' : '.14') : '0');
+      });
       area.setAttribute('fill', 'url(#' + gradient.id + ')');
     }
   }

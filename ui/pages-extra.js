@@ -59,8 +59,8 @@ function renderSettingsPage() {
     { id: 'xray', info: avail.xray, desc: '经典内核 · VMess / VLESS / Reality' }
   ];
   const themes = [
-    { id: 'dark', name: '深空蓝', cls: 'dark' },
-    { id: 'light', name: '星云白', cls: 'light' },
+    { id: 'dark', name: '石墨', cls: 'dark' },
+    { id: 'light', name: '雾白', cls: 'light' },
     { id: 'system', name: '跟随系统', cls: 'system' }
   ];
   function draftSwitch(field, on, green) {
@@ -73,9 +73,9 @@ function renderSettingsPage() {
   const xray = avail.xray || {};
   return '<div class="page page-settings">' + pageHead('设置', '外观、内核、端口、系统集成与数据备份集中管理', actions) +
     '<div class="settings-layout">' +
-      '<div class="card settings-card"><div class="section-head"><div><h3 class="section-title">' + icon('palette', 'icon-sm') + '外观与动效</h3><p class="section-desc">深色模式采用深空蓝与电光青主题，浅色模式使用冰川蓝白配色。</p></div></div>' +
+      '<div class="card settings-card"><div class="section-head"><div><h3 class="section-title">' + icon('palette', 'icon-sm') + '外观与动效</h3><p class="section-desc">深色模式采用低饱和石墨、板岩与雾霾蓝；浅色模式采用明亮通透的 Premium Clear Blue 雾白与钢蓝。</p></div></div>' +
         '<div class="theme-options">' + themeCards + '</div>' +
-        '<div class="toggle-list" style="margin-top:12px"><div class="toggle-row"><div class="toggle-ico">' + icon('activity') + '</div><div class="toggle-copy"><b>流动极光与界面动效</b><small>背景光晕、卡片入场与呼吸动效；关闭后释放 GPU 占用</small></div>' + draftSwitch('animations', d.animations) + '</div></div>' +
+        '<div class="toggle-list" style="margin-top:12px"><div class="toggle-row"><div class="toggle-ico">' + icon('activity') + '</div><div class="toggle-copy"><b>界面过渡与动效</b><small>页面与卡片入场、交互反馈动效；关闭后减少动画与过渡</small></div>' + draftSwitch('animations', d.animations) + '</div></div>' +
       '</div>' +
       '<div class="card settings-card"><div class="section-head"><div><h3 class="section-title">' + icon('cpu', 'icon-sm') + '内核与本地端口</h3><p class="section-desc">sing-box 默认提供实时流量统计；Xray 适合经典协议与 Reality。</p></div></div>' +
         '<div class="engine-options">' + engineCards + '</div>' +

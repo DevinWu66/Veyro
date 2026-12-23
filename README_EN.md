@@ -1,6 +1,6 @@
 # Veyro
 
-**Veyro** is a desktop proxy client for Windows built with **Rust + Tauri 2**. It brings sing-box / Xray core management, system proxy, a TUN virtual adapter, subscription and node management, and live traffic monitoring into a restrained, polished deep-blue desktop interface.
+**Veyro** is a desktop proxy client for Windows built with **Rust + Tauri 2**. It brings sing-box / Xray core management, system proxy, a TUN virtual adapter, subscription and node management, and live traffic monitoring into a restrained, polished desktop interface with graphite dark and clear-blue light appearances.
 
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D4?logo=windows11&logoColor=white)](#requirements)
 [![Rust](https://img.shields.io/badge/Rust-1.82%2B-orange?logo=rust&logoColor=white)](#build-from-source)
@@ -9,9 +9,11 @@
 
 [简体中文](README.md) | English
 
-![Veyro Dashboard — dark theme](docs/screenshots/dashboard-dark.png)
+![Veyro Dashboard — graphite theme](docs/screenshots/dashboard-dark.png)
 
-> Captured from the real Veyro v0.2.0 interface. For privacy, the proxy server hostname and port, public exit IP, and subscription provider name are pixelated.
+![Veyro Dashboard — light theme](docs/screenshots/dashboard-light.png)
+
+> Captured from the real Veyro v0.2.0 interface: graphite above, Premium Clear Blue below. For privacy, the proxy server hostname and port, public exit IP, and subscription provider name are pixelated.
 
 ## Download
 
@@ -23,11 +25,11 @@ Veyro-v0.2.0-windows-x64.zip
 
 ### What's new in v0.2.0
 
-- **Final Dashboard visual polish** — keeps Veyro's deep-blue technical identity, existing modules and layout direction. Only the presentation layer changes; the Rust backend, sing-box integration and networking logic stay untouched.
-- **Alignment and numeric hierarchy** — 8px-based spacing rhythm for card edges, gaps, title baselines, icon tiles and padding. Current Exit / Node Overview / Current Configuration stay on one row at **4:3:3** with equal heights. Speed, IP, latency, node counts and uptime share tabular numeric roles; long node names truncate cleanly with full hover titles.
-- **Restrained surfaces and consistent controls** — quieter borders and glows, unified radii, shadows, buttons and focus states. Every enabled Toggle now uses the same blue semantic; TUN no longer turns green when enabled. Live download and upload graphs use smooth, theme-matched gradient area curves.
-- **Details and responsive behavior** — the backend status strip stays two lines so it cannot inflate a bottom card; sidebar navigation and connection card align consistently; wide, standard and compact layouts avoid horizontal overflow, with independent vertical scrolling to the complete bottom row in both dark and light themes.
-- **Carried forward from v0.1.1** — close-to-tray keeps the core and system proxy running, and relaunching restores the existing window without duplicate processes or tray icons.
+- **All three appearances preserved** — graphite dark keeps its muted slate surfaces and steel-blue accents; the light appearance is refined as Premium Clear Blue 1.0 with bright cool-white cards and clear steel-blue interaction colours; System continues to follow Windows light / dark changes live.
+- **Appearance choices persist immediately** — clicking Graphite, Clear Blue light or System saves the preference at once, so returning to the Dashboard or restarting keeps the selection without committing unrelated unsaved settings.
+- **Dark Titanium Metallic power control** — both themes share one machined titanium material language: soft top highlight, fine inner chamfer, neutral shadow and a white power icon. Hover brightens subtly, pressed settles naturally, keyboard focus stays clear and restrained, and connection state remains expressed by the existing status indicators.
+- **New metallic V brand mark** — the blue-silver V artwork now drives the Sidebar, window, system tray and executable icons.
+- **Layout and functionality unchanged** — the Dashboard proportions, 4:3:3 lower row, numeric hierarchy, Sidebar structure, vertical scrolling and every networking feature stay intact. Rust backend, sing-box / Xray, system proxy, TUN, routing and data logic are untouched.
 
 The archive contains the application, bundled proxy cores, and Geo data. Extract the whole archive and run `Veyro.exe`. The first launch requests administrator elevation for the TUN adapter. Add your own subscription or nodes, choose a node, then press the power button to connect.
 
@@ -35,7 +37,7 @@ The release archive contains **no nodes, subscriptions, user configuration, or c
 
 ## Highlights
 
-- **Refined desktop UI** — deep-blue dark theme, light theme, unified numeric typography, aligned card system, 4:3:3 bottom information grid, polished sidebar and controls, responsive compact layout.
+- **Refined desktop UI** — graphite dark and Premium Clear Blue light appearances plus System mode; consistent semantic colours, card materials and control feedback across every page, unified numeric typography, aligned 4:3:3 bottom grid and responsive compact layout.
 - **Dual cores** — sing-box 1.14.10 and Xray 26.11.9 with config generation, lifecycle management, restart, and cleanup.
 - **Protocols** — VMess, VLESS (TLS / Reality / Vision), Trojan, Shadowsocks, SOCKS5 / HTTP(S), Hysteria2, TUIC v5, subject to each core's capabilities.
 - **Routing** — rule, global, and direct modes; LAN / mainland China bypass, ad blocking, and custom rules.
