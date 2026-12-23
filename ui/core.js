@@ -274,11 +274,11 @@ function paintLive() {
   $$('[data-live="speed-up-unit"]').forEach((el) => { el.textContent = up.unit; });
   $$('[data-live="speed-down-total"]').forEach((el) => { el.textContent = '本机累计 ' + formatBytes(cur.downloadTotal || 0); });
   $$('[data-live="speed-up-total"]').forEach((el) => { el.textContent = '本机累计 ' + formatBytes(cur.uploadTotal || 0); });
-  // Theme-aware chart ink comes from the same CSS tokens as the rest of the UI.
-  const rootStyle = getComputedStyle(document.documentElement);
-  const chartToken = (name, fallback) => rootStyle.getPropertyValue(name).trim() || fallback;
-  drawSpark('spark-down', state.samplesDown, chartToken('--chart-down', '#70A39A'));
-  drawSpark('spark-up', state.samplesUp, chartToken('--chart-up', '#789BB5'));
+  // Fixed series inks: the download trace itself is pure green; upload stays steel blue.
+  const downloadInk = '#00C853';
+  const uploadInk = '#789BB5';
+  drawSpark('spark-down', state.samplesDown, downloadInk);
+  drawSpark('spark-up', state.samplesUp, uploadInk);
 }
 function drawSpark(id, values, color) {
   const linePath = document.getElementById(id);

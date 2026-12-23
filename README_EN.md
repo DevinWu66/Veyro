@@ -13,7 +13,7 @@
 
 ![Veyro Dashboard — light theme](docs/screenshots/dashboard-light.png)
 
-> Captured from the real Veyro v0.2.0 interface: graphite above, Premium Clear Blue below. For privacy, the proxy server hostname and port, public exit IP, and subscription provider name are pixelated.
+> Captured from the real Veyro v0.2.0 interface: graphite above, Premium Clear Blue below. For privacy, the proxy server hostname and port, public exit IP, subscription provider name, active node name, protocol/transport/security tags, and latency details are pixelated.
 
 ## Download
 
@@ -28,6 +28,7 @@ Veyro-v0.2.0-windows-x64.zip
 - **All three appearances preserved** — graphite dark keeps its muted slate surfaces and steel-blue accents; the light appearance is refined as Premium Clear Blue 1.0 with bright cool-white cards and clear steel-blue interaction colours; System continues to follow Windows light / dark changes live.
 - **Appearance choices persist immediately** — clicking Graphite, Clear Blue light or System saves the preference at once, so returning to the Dashboard or restarting keeps the selection without committing unrelated unsaved settings.
 - **Dark Titanium Metallic power control** — both themes share one machined titanium material language: soft top highlight, fine inner chamfer, neutral shadow and a white power icon. Hover brightens subtly, pressed settles naturally, keyboard focus stays clear and restrained, and connection state remains expressed by the existing status indicators.
+- **Exact white and green refinement** — text on dark/accent buttons, the selected segment, the active route check and the power icon now use pure white `#FFFFFF`. Running / connected / proxied-exit states, connection indicator dots, healthy latency and success notices use solid `#00C853` instead of grey-green or low-saturation substitutes. The live download trace itself is drawn in `#00C853`, with a low-opacity gradient of the same green beneath it; the live upload trace remains `#789BB5`. Layout, titanium power-control material and other UI are unchanged.
 - **New metallic V brand mark** — the blue-silver V artwork now drives the Sidebar, window, system tray and executable icons.
 - **Layout and functionality unchanged** — the Dashboard proportions, 4:3:3 lower row, numeric hierarchy, Sidebar structure, vertical scrolling and every networking feature stay intact. Rust backend, sing-box / Xray, system proxy, TUN, routing and data logic are untouched.
 
@@ -97,7 +98,7 @@ Veyro/
 - Nodes, subscription URLs, core configuration, and logs stay in the local data directory and are not shipped with the source or release archive.
 - The application contains no analytics or telemetry SDK.
 - Exit lookup contacts third-party IP services; the embedded IP page loads a third-party website; subscription updates contact the URL you configure. These requests are triggered by the corresponding features.
-- All screenshots in this repository are pixelated where proxy server addresses, public IPs, or subscription provider names appeared. No real subscription or node credentials are included in source.
+- All screenshots in this repository are pixelated wherever node names and addresses, protocol/transport/security tags, latency details, public exit IPs, or subscription provider names appeared. No real subscription or node credentials are included in source.
 
 ## Third-party Components and License
 
