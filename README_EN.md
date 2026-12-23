@@ -11,20 +11,23 @@
 
 ![Veyro Dashboard — dark theme](docs/screenshots/dashboard-dark.png)
 
-> Captured from the real Veyro v0.1.0 interface. For privacy, the proxy server address, public exit IP, and subscription provider name are pixelated.
+> Captured from the real Veyro v0.2.0 interface. For privacy, the proxy server hostname and port, public exit IP, and subscription provider name are pixelated.
 
 ## Download
 
 Get the latest Windows package from **[GitHub Releases](https://github.com/DevinWu66/Veyro/releases/latest)**:
 
 ```text
-Veyro-v0.1.1-windows-x64.zip
+Veyro-v0.2.0-windows-x64.zip
 ```
 
-### What's new in v0.1.1
+### What's new in v0.2.0
 
-- **Close-to-tray fix** — with "Minimize to tray on close" enabled, clicking the window close button now hides Veyro while the core and system proxy keep running. Choosing **Exit Veyro** from the tray still shuts down cleanly.
-- **Single-instance protection** — launching Veyro again restores and focuses the existing window, even when it is hidden in the tray, instead of creating a second process or tray icon.
+- **Final Dashboard visual polish** — keeps Veyro's deep-blue technical identity, existing modules and layout direction. Only the presentation layer changes; the Rust backend, sing-box integration and networking logic stay untouched.
+- **Alignment and numeric hierarchy** — 8px-based spacing rhythm for card edges, gaps, title baselines, icon tiles and padding. Current Exit / Node Overview / Current Configuration stay on one row at **4:3:3** with equal heights. Speed, IP, latency, node counts and uptime share tabular numeric roles; long node names truncate cleanly with full hover titles.
+- **Restrained surfaces and consistent controls** — quieter borders and glows, unified radii, shadows, buttons and focus states. Every enabled Toggle now uses the same blue semantic; TUN no longer turns green when enabled. Live download and upload graphs use smooth, theme-matched gradient area curves.
+- **Details and responsive behavior** — the backend status strip stays two lines so it cannot inflate a bottom card; sidebar navigation and connection card align consistently; wide, standard and compact layouts avoid horizontal overflow, with independent vertical scrolling to the complete bottom row in both dark and light themes.
+- **Carried forward from v0.1.1** — close-to-tray keeps the core and system proxy running, and relaunching restores the existing window without duplicate processes or tray icons.
 
 The archive contains the application, bundled proxy cores, and Geo data. Extract the whole archive and run `Veyro.exe`. The first launch requests administrator elevation for the TUN adapter. Add your own subscription or nodes, choose a node, then press the power button to connect.
 

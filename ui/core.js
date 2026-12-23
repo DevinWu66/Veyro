@@ -200,7 +200,7 @@ function paintSidebar() {
   if (mini) {
     if (active) {
       const delay = state.testingIds.has(active.id) ? '测试中…' : (active.delayError ? '测试失败' : (active.delayMs == null ? '未测试' : active.delayMs + ' ms'));
-      mini.innerHTML = '<div class="mp-label"><span class="status-dot ' + (running ? 'on' : '') + '"></span>' + (running ? '已连接 · 当前节点' : '当前节点') + '</div><div class="mp-name">' + esc(active.name) + '</div><div class="mp-meta"><span class="mp-proto">' + esc(active.protocol) + '</span><span>' + esc(active.network || 'tcp') + '</span><span>·</span><span>' + esc(delay) + '</span></div>';
+      mini.innerHTML = '<div class="mp-label"><span class="status-dot ' + (running ? 'on' : '') + '"></span>' + (running ? '已连接 · 当前节点' : '当前节点') + '</div><div class="mp-name" title="' + esc(active.name) + '">' + esc(active.name) + '</div><div class="mp-meta"><span class="mp-proto">' + esc(active.protocol) + '</span><span>' + esc(active.network || 'tcp') + '</span><span>·</span><span>' + esc(delay) + '</span></div>';
     } else {
       mini.innerHTML = '<div class="mp-label"><span class="status-dot"></span>等待配置</div><div class="mp-name">尚未选择节点</div><div class="mp-meta">前往代理节点页导入或添加</div>';
     }
@@ -274,31 +274,51 @@ function paintLive() {
   $$('[data-live="speed-up-unit"]').forEach((el) => { el.textContent = up.unit; });
   $$('[data-live="speed-down-total"]').forEach((el) => { el.textContent = '本机累计 ' + formatBytes(cur.downloadTotal || 0); });
   $$('[data-live="speed-up-total"]').forEach((el) => { el.textContent = '本机累计 ' + formatBytes(cur.uploadTotal || 0); });
-  drawSpark('spark-down', state.samplesDown, '#34e6c8', '#34e6c828');
-  drawSpark('spark-up', state.samplesUp, '#8b9bff', '#8b9bff2e');
+  // Theme-aware chart ink: brighter signals on deep navy, deeper ink on light surfaces.
+  const lightChart = document.documentElement.dataset.theme === 'light';
+  drawSpark('spark-down', state.samplesDown, lightChart ? '#109d7d' : '#34e6c8');
+  drawSpark('spark-up', state.samplesUp, lightChart ? '#3b6fe8' : '#8b9bff');
 }
-function drawSpark(id, values, color, fill) {
-  const poly = document.getElementById(id);
-  if (!poly) return;
-  const svg = poly.ownerSVGElement || poly.parentElement;
+function drawSpark(id, values, color) {
+  const linePath = document.getElementById(id);
+  if (!linePath) return;
+  const svg = linePath.ownerSVGElement || linePath.parentElement;
   const w = 260, h = 40;
   const list = values && values.length ? values.map((v) => Math.max(0, Number(v) || 0)) : [0];
   // Auto-scale to the recent peak so both small and large rates produce visible, proportional waves.
   const peak = list.reduce((m, v) => Math.max(m, v), 0);
   const max = Math.max(peak * 1.12, 48);
-  const pts = list.map((v, i) => {
+  let pts = list.map((v, i) => {
     const x = list.length === 1 ? w : (i / (list.length - 1)) * w;
     const ratio = Math.max(0, Math.min(1, v / max));
     const y = h - 2 - Math.pow(ratio, 0.72) * (h - 7);
     return [x, y];
   });
-  const line = pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
-  poly.setAttribute('points', line);
-  poly.setAttribute('stroke', color);
-  const area = svg ? svg.querySelector('polygon') : null;
+  // A single sample is a flat baseline across the card, not an isolated point.
+  if (pts.length === 1) pts = [[0, pts[0][1]], [w, pts[0][1]]];
+  const xy = (p) => p[0].toFixed(2) + ' ' + p[1].toFixed(2);
+  // Quadratic smoothing through midpoints: continuous joins, no overshoot above the sampled peak.
+  let d = 'M ' + xy(pts[0]);
+  if (pts.length === 2) {
+    d += ' L ' + xy(pts[1]);
+  } else {
+    for (let i = 1; i < pts.length - 1; i++) {
+      const mx = ((pts[i][0] + pts[i + 1][0]) / 2).toFixed(2);
+      const my = ((pts[i][1] + pts[i + 1][1]) / 2).toFixed(2);
+      d += ' Q ' + xy(pts[i]) + ' ' + mx + ' ' + my;
+    }
+    d += ' L ' + xy(pts[pts.length - 1]);
+  }
+  linePath.setAttribute('d', d);
+  linePath.setAttribute('stroke', color);
+  const area = svg ? svg.querySelector('.spark-area') : null;
   if (area) {
-    area.setAttribute('points', '0,' + h + ' ' + line + ' ' + w + ',' + h);
-    area.setAttribute('fill', fill);
+    const gradient = svg.querySelector('linearGradient');
+    area.setAttribute('d', d + ' L ' + w + ' ' + h + ' L 0 ' + h + ' Z');
+    if (gradient) {
+      gradient.querySelectorAll('stop').forEach((stop) => stop.setAttribute('stop-color', color));
+      area.setAttribute('fill', 'url(#' + gradient.id + ')');
+    }
   }
 }
 
