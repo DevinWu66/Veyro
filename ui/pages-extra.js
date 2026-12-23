@@ -88,7 +88,7 @@ function renderSettingsPage() {
         '<div class="toggle-list">' +
           '<div class="toggle-row"><div class="toggle-ico">' + icon('globe') + '</div><div class="toggle-copy"><b>Windows 系统代理</b><small>将 WinINet 代理指向 127.0.0.1:' + d.clientPort + '，保存后立即生效</small></div>' + draftSwitch('systemProxy', d.systemProxy, true) + '</div>' +
           '<div class="toggle-row"><div class="toggle-ico">' + icon('power') + '</div><div class="toggle-copy"><b>开机自动启动</b><small>写入当前用户启动项，登录 Windows 后自动运行 Veyro</small></div>' + draftSwitch('startWithWindows', d.startWithWindows) + '</div>' +
-          '<div class="toggle-row"><div class="toggle-ico">' + icon('inbox') + '</div><div class="toggle-copy"><b>关闭按钮最小化到托盘</b><small>保留后台内核运行；当前版本关闭窗口即退出并清理内核</small></div>' + draftSwitch('minimizeToTray', d.minimizeToTray) + '</div>' +
+          '<div class="toggle-row"><div class="toggle-ico">' + icon('inbox') + '</div><div class="toggle-copy"><b>关闭按钮最小化到托盘</b><small>保留后台内核运行；点击窗口关闭按钮时隐藏到托盘，可从托盘重新打开或退出</small></div>' + draftSwitch('minimizeToTray', d.minimizeToTray) + '</div>' +
         '</div>' +
       '</div>' +
       '<div class="card settings-card"><div class="section-head"><div><h3 class="section-title">' + icon('database', 'icon-sm') + '数据、备份与关于</h3><p class="section-desc">所有配置保存在本地 JSON 文件中，内核配置实时生成，可随时备份迁移。</p></div></div>' +

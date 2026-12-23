@@ -6,5 +6,6 @@ pub mod parser;
 pub mod service;
 pub mod store;
 pub mod system;
+pub mod window_policy;
 
 pub use service::VeyroService;

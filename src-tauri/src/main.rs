@@ -5,6 +5,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, State};
 use veyro_core::model::*;
+use veyro_core::window_policy::should_minimize_to_tray;
 use veyro_core::VeyroService;
 
 struct AppState(Arc<VeyroService>);
@@ -88,6 +89,76 @@ mod clipboard {
     pub fn write_text(_text: &str) -> Result<(), String> { Err("剪贴板当前仅支持 Windows".into()) }
 }
 
+
+#[cfg(windows)]
+mod single_instance {
+    use std::ffi::c_void;
+
+    type Handle = *mut c_void;
+    const ERROR_ALREADY_EXISTS: u32 = 183;
+    const SW_SHOW: i32 = 5;
+    const SW_RESTORE: i32 = 9;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateMutexW(attributes: *mut c_void, initial_owner: i32, name: *const u16) -> Handle;
+        fn GetLastError() -> u32;
+        fn CloseHandle(handle: Handle) -> i32;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn FindWindowW(class: *const u16, title: *const u16) -> Handle;
+        fn ShowWindow(hwnd: Handle, command: i32) -> i32;
+        fn IsIconic(hwnd: Handle) -> i32;
+        fn SetForegroundWindow(hwnd: Handle) -> i32;
+    }
+
+    pub struct InstanceGuard(Handle);
+
+    impl Drop for InstanceGuard {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                unsafe { CloseHandle(self.0); }
+            }
+        }
+    }
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    fn focus_existing_window() {
+        let class = wide("Tauri Window");
+        let title = wide("Veyro");
+        let hwnd = unsafe { FindWindowW(class.as_ptr(), title.as_ptr()) };
+        if hwnd.is_null() {
+            return;
+        }
+        unsafe {
+            if IsIconic(hwnd) != 0 {
+                ShowWindow(hwnd, SW_RESTORE);
+            }
+            ShowWindow(hwnd, SW_SHOW);
+            SetForegroundWindow(hwnd);
+        }
+    }
+
+    /// Returns `None` when another Veyro process already owns the session mutex.
+    /// The second launch restores the existing main window instead of creating another tray icon.
+    pub fn acquire() -> Option<InstanceGuard> {
+        let name = wide("Local\\Veyro.RustProxyDesktop.SingleInstance");
+        let handle = unsafe { CreateMutexW(std::ptr::null_mut(), 0, name.as_ptr()) };
+        if handle.is_null() {
+            return Some(InstanceGuard(handle));
+        }
+        if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+            unsafe { CloseHandle(handle); }
+            focus_existing_window();
+            return None;
+        }
+        Some(InstanceGuard(handle))
+    }
+}
 
 const IP_PAGE_ENHANCER_SCRIPT: &str = r###"
 (function () {
@@ -562,11 +633,28 @@ fn setup_tray(app: &mut tauri::App, service: Arc<VeyroService>) -> Result<(), Bo
 }
 
 fn main() {
+    #[cfg(windows)]
+    let _instance_guard = match single_instance::acquire() {
+        Some(guard) => guard,
+        None => return,
+    };
     let service = Arc::new(VeyroService::new(None, None).expect("Veyro service initialization failed"));
     let setup_service = service.clone();
     let exit_service = service.clone();
+    let close_service = service.clone();
     let app = tauri::Builder::default()
         .manage(AppState(service))
+        .on_window_event(move |window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let minimize = close_service.database().settings.minimize_to_tray;
+                if should_minimize_to_tray(window.label(), minimize) {
+                    api.prevent_close();
+                    if let Err(err) = window.hide() {
+                        eprintln!("Veyro hide to tray error: {err}");
+                    }
+                }
+            }
+        })
         .setup(move |app| {
             setup_tray(app, setup_service.clone())?;
             match create_ip_webview(app) {

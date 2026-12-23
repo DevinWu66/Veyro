@@ -18,8 +18,13 @@
 Get the latest Windows package from **[GitHub Releases](https://github.com/DevinWu66/Veyro/releases/latest)**:
 
 ```text
-Veyro-v0.1.0-windows-x64.zip
+Veyro-v0.1.1-windows-x64.zip
 ```
+
+### What's new in v0.1.1
+
+- **Close-to-tray fix** — with "Minimize to tray on close" enabled, clicking the window close button now hides Veyro while the core and system proxy keep running. Choosing **Exit Veyro** from the tray still shuts down cleanly.
+- **Single-instance protection** — launching Veyro again restores and focuses the existing window, even when it is hidden in the tray, instead of creating a second process or tray icon.
 
 The archive contains the application, bundled proxy cores, and Geo data. Extract the whole archive and run `Veyro.exe`. The first launch requests administrator elevation for the TUN adapter. Add your own subscription or nodes, choose a node, then press the power button to connect.
 
@@ -32,6 +37,7 @@ The release archive contains **no nodes, subscriptions, user configuration, or c
 - **Protocols** — VMess, VLESS (TLS / Reality / Vision), Trojan, Shadowsocks, SOCKS5 / HTTP(S), Hysteria2, TUIC v5, subject to each core's capabilities.
 - **Routing** — rule, global, and direct modes; LAN / mainland China bypass, ad blocking, and custom rules.
 - **Windows integration** — system proxy with original-setting restore, TUN virtual adapter, full-machine physical NIC traffic sampling, and a rich system tray menu.
+- **Close to tray and single instance** — the default minimize-to-tray preference keeps the proxy running after the window closes; relaunching restores the existing window without adding duplicate tray icons.
 - **Nodes and subscriptions** — search, sort, group, import, edit, latency/speed tests, subscription updates and usage information.
 - **Accurate exit reporting** — the Dashboard reflects the actually effective route; the native IP page also offers manual proxy/direct diagnostic queries.
 
