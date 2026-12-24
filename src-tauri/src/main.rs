@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use veyro_core::model::*;
 use veyro_core::window_policy::should_minimize_to_tray;
 use veyro_core::VeyroService;
@@ -379,6 +379,14 @@ async fn set_system_proxy(state: State<'_, AppState>, enabled: bool) -> Result<R
 }
 
 #[tauri::command]
+async fn sync_tray(app: tauri::AppHandle) -> Result<(), String> {
+    let service = app.state::<AppState>().0.clone();
+    tauri::async_runtime::spawn_blocking(move || refresh_tray(&app, &service))
+        .await
+        .map_err(|err| format!("同步托盘菜单失败: {err}"))
+}
+
+#[tauri::command]
 async fn set_startup(state: State<'_, AppState>, enabled: bool) -> Result<Database, String> {
     background(&state, move |svc| svc.set_startup(enabled)).await
 }
@@ -443,9 +451,11 @@ fn ip_webview_refresh(state: State<'_, IpWebviewState>) -> Result<(), String> {
 }
 
 fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
+    // The hidden IP-lookup child webview makes the main window a multi-webview window.
+    // Tauri then omits it from get_webview_window(), while get_window() still resolves it.
+    if let Some(window) = app.get_window("main") {
         let _ = window.unminimize();
+        let _ = window.show();
         let _ = window.set_focus();
     }
 }
@@ -457,8 +467,28 @@ fn tray_label(text: &str) -> String {
     label.replace('&', "&&")
 }
 
-fn setup_tray(app: &mut tauri::App, service: Arc<VeyroService>) -> Result<(), Box<dyn std::error::Error>> {
-    let db = service.database();
+const STATE_CHANGED_EVENT: &str = "veyro-state-changed";
+
+/// Live handles to the tray menu items so check marks can follow state changes made from the main UI.
+struct TrayHandles {
+    proxy: CheckMenuItem<tauri::Wry>,
+    route_rule: CheckMenuItem<tauri::Wry>,
+    route_global: CheckMenuItem<tauri::Wry>,
+    route_direct: CheckMenuItem<tauri::Wry>,
+    tun: CheckMenuItem<tauri::Wry>,
+    nodes: Vec<(String, CheckMenuItem<tauri::Wry>)>,
+    node_signature: Vec<String>,
+}
+
+struct TrayState(parking_lot::Mutex<Option<TrayHandles>>);
+
+
+fn tray_node_signature(db: &Database) -> Vec<String> {
+    db.profiles.iter().map(|p| format!("{}\u{1f}{}\u{1f}{}", p.id, p.name, p.protocol)).collect()
+}
+
+/// Build a complete tray menu snapshot from the current database.
+fn build_tray_menu(app: &tauri::AppHandle, db: &Database) -> tauri::Result<(Menu<tauri::Wry>, TrayHandles)> {
     let settings = &db.settings;
     let show_i = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
@@ -503,12 +533,215 @@ fn setup_tray(app: &mut tauri::App, service: Arc<VeyroService>) -> Result<(), Bo
         &show_i, &sep1, &proxy_menu, &route_menu, &tun_check, &nodes_menu, &sep2,
         &core_toggle, &reload_i, &update_i, &import_i, &copy_i, &sep3, &quit_i,
     ])?;
+    let handles = TrayHandles {
+        proxy: proxy_check,
+        route_rule,
+        route_global,
+        route_direct,
+        tun: tun_check,
+        nodes: node_items,
+        node_signature: tray_node_signature(db),
+    };
+    Ok((menu, handles))
+}
 
-    let proxy_evt = proxy_check.clone();
-    let rule_evt = route_rule.clone();
-    let global_evt = route_global.clone();
-    let direct_evt = route_direct.clone();
-    let tun_evt = tun_check.clone();
+/// Tell every webview that backend state changed outside the UI (tray click, tray-triggered core restart).
+fn notify_state_changed(app: &tauri::AppHandle, source: &str, error: Option<&str>) {
+    let _ = app.emit(STATE_CHANGED_EVENT, serde_json::json!({ "source": source, "error": error }));
+}
+
+/// Re-sync the tray check marks with the service database. Rebuilds the menu only when node rows changed.
+fn refresh_tray(app: &tauri::AppHandle, service: &VeyroService) {
+    let db = service.database();
+    let signature = tray_node_signature(&db);
+    let needs_rebuild = {
+        let state = app.state::<TrayState>();
+        let guard = state.0.lock();
+        match guard.as_ref() {
+            Some(handles) => handles.node_signature != signature,
+            None => true,
+        }
+    };
+    if needs_rebuild {
+        match build_tray_menu(app, &db) {
+            Ok((menu, handles)) => {
+                if let Some(tray) = app.tray_by_id("veyro-tray") {
+                    match tray.set_menu(Some(menu)) {
+                        Ok(()) => {
+                            *app.state::<TrayState>().0.lock() = Some(handles);
+                            return;
+                        }
+                        Err(err) => service.push_log("error", "tray", &format!("重建托盘菜单失败: {err}")),
+                    }
+                }
+            }
+            Err(err) => service.push_log("error", "tray", &format!("构建托盘菜单失败: {err}")),
+        }
+    }
+    let state = app.state::<TrayState>();
+    let guard = state.0.lock();
+    if let Some(handles) = guard.as_ref() {
+        let settings = &db.settings;
+        let _ = handles.proxy.set_checked(settings.system_proxy);
+        let _ = handles.route_rule.set_checked(settings.route_mode == "rule");
+        let _ = handles.route_global.set_checked(settings.route_mode == "global");
+        let _ = handles.route_direct.set_checked(settings.route_mode == "direct");
+        let _ = handles.tun.set_checked(settings.tun_mode);
+        for (id, item) in &handles.nodes {
+            let _ = item.set_checked(settings.selected_profile.as_deref() == Some(id.as_str()));
+        }
+    }
+}
+
+/// Common completion path for tray actions: sync menu state, log failures, wake the UI and push a snapshot event.
+fn finish_tray_action(app: &tauri::AppHandle, service: &VeyroService, source: &str, result: Result<(), String>) {
+    refresh_tray(app, service);
+    let error = result.err();
+    if let Some(err) = &error {
+        service.push_log("error", "tray", &format!("{source}: {err}"));
+        show_main_window(app);
+    }
+    notify_state_changed(app, source, error.as_deref());
+}
+
+fn handle_tray_menu_event(app: &tauri::AppHandle, id: &str, service: &Arc<VeyroService>) {
+    match id {
+        "show" => {
+            show_main_window(app);
+            notify_state_changed(app, "show", None);
+        }
+        "quit" => {
+            let _ = service.stop_core();
+            app.exit(0);
+        }
+        "proxy:enable" => {
+            let svc = service.clone();
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                let next = !svc.database().settings.system_proxy;
+                let result = svc.set_system_proxy(next).map(|_| ());
+                finish_tray_action(&handle, &svc, "切换系统代理", result);
+            });
+        }
+        "proxy:restore" => {
+            let svc = service.clone();
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                let result = if svc.database().settings.system_proxy { svc.set_system_proxy(false).map(|_| ()) } else { Ok(()) };
+                finish_tray_action(&handle, &svc, "恢复系统代理", result);
+            });
+        }
+        "route:rule" | "route:global" | "route:direct" => {
+            let mode = id.split(':').nth(1).unwrap_or("rule").to_string();
+            let svc = service.clone();
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                let mut next = svc.database().settings.clone();
+                next.route_mode = mode;
+                let result = svc.update_settings(next).map(|_| ());
+                finish_tray_action(&handle, &svc, "切换路由模式", result);
+            });
+        }
+        "tun:toggle" => {
+            let svc = service.clone();
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                let mut next = svc.database().settings.clone();
+                next.tun_mode = !next.tun_mode;
+                let result = svc.update_settings(next).map(|_| ());
+                finish_tray_action(&handle, &svc, "切换 TUN 模式", result);
+            });
+        }
+        "core:toggle" => {
+            let svc = service.clone();
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                let result = if svc.status().running { svc.stop_core().map(|_| ()) } else { svc.start_core().map(|_| ()) };
+                finish_tray_action(&handle, &svc, "启停内核", result);
+            });
+        }
+        "core:reload" => {
+            let svc = service.clone();
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                let result = svc.restart_core().map(|_| ());
+                finish_tray_action(&handle, &svc, "重载配置", result);
+            });
+        }
+        "subs:update" => {
+            let svc = service.clone();
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                let _ = svc.update_all_subscriptions_via_proxy();
+                let failures: Vec<String> = svc.database().groups.iter()
+                    .filter(|g| g.kind != "default" && g.id != "default" && !g.last_error.is_empty())
+                    .map(|g| format!("{}: {}", g.name, g.last_error))
+                    .collect();
+                refresh_tray(&handle, &svc);
+                if !failures.is_empty() {
+                    svc.push_log("warn", "tray", &format!("经代理更新全部订阅部分失败: {}", failures.join("；")));
+                }
+                notify_state_changed(&handle, "更新全部订阅", failures.first().map(String::as_str));
+            });
+        }
+        "nodes:import" => {
+            let svc = service.clone();
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                match clipboard::read_text() {
+                    Ok(text) if !text.trim().is_empty() => {
+                        let result = svc.import_profiles(&text, None);
+                        refresh_tray(&handle, &svc);
+                        let first_error = result.errors.first().cloned();
+                        if !result.errors.is_empty() {
+                            svc.push_log("error", "tray", &format!("从剪贴板导入节点: {}", result.errors.join(" | ")));
+                        }
+                        if result.imported > 0 || !result.errors.is_empty() {
+                            show_main_window(&handle);
+                        }
+                        notify_state_changed(&handle, "从剪贴板导入节点", first_error.as_deref());
+                    }
+                    Ok(_) => {
+                        svc.push_log("warn", "tray", "从剪贴板导入节点: 剪贴板为空");
+                        notify_state_changed(&handle, "从剪贴板导入节点", Some("剪贴板中没有可导入的节点文本"));
+                    }
+                    Err(err) => {
+                        svc.push_log("error", "tray", &format!("从剪贴板导入节点: {err}"));
+                        show_main_window(&handle);
+                        notify_state_changed(&handle, "从剪贴板导入节点", Some(err.as_str()));
+                    }
+                }
+            });
+        }
+        "proxy:copy" => {
+            let port = service.database().settings.client_port;
+            let command = format!("$env:HTTP_PROXY='http://127.0.0.1:{port}'; $env:HTTPS_PROXY='http://127.0.0.1:{port}'; $env:ALL_PROXY='socks5h://127.0.0.1:{port}'");
+            if let Err(err) = clipboard::write_text(&command) {
+                service.push_log("error", "tray", &format!("复制代理命令: {err}"));
+                notify_state_changed(app, "复制代理命令", Some(err.as_str()));
+            }
+        }
+        _ => {
+            if let Some(profile_id) = id.strip_prefix("profile:") {
+                let exists = service.database().profiles.iter().any(|p| p.id == profile_id);
+                if exists {
+                    let pid = profile_id.to_string();
+                    let svc = service.clone();
+                    let handle = app.clone();
+                    std::thread::spawn(move || {
+                        let result = svc.select_profile(&pid).map(|_| ());
+                        finish_tray_action(&handle, &svc, "切换节点", result);
+                    });
+                }
+            }
+        }
+    }
+}
+
+fn setup_tray(app: &mut tauri::App, service: Arc<VeyroService>) -> Result<(), Box<dyn std::error::Error>> {
+    let db = service.database();
+    let (menu, handles) = build_tray_menu(app.handle(), &db)?;
+    let _ = app.manage(TrayState(parking_lot::Mutex::new(Some(handles))));
     let icon = app.default_window_icon().cloned().ok_or("缺少应用图标")?;
     TrayIconBuilder::with_id("veyro-tray")
         .icon(icon)
@@ -516,116 +749,12 @@ fn setup_tray(app: &mut tauri::App, service: Arc<VeyroService>) -> Result<(), Bo
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| {
-            let id = event.id().as_ref();
-            match id {
-                "show" => show_main_window(app),
-                "quit" => {
-                    let _ = service.stop_core();
-                    app.exit(0);
-                }
-                "proxy:enable" => {
-                    let svc = service.clone();
-                    let item = proxy_evt.clone();
-                    std::thread::spawn(move || {
-                        let next = !svc.database().settings.system_proxy;
-                        let result = svc.set_system_proxy(next).map(|_| ());
-                        let _ = item.set_checked(svc.database().settings.system_proxy);
-                        if let Err(err) = result { eprintln!("Veyro tray proxy error: {err}"); }
-                    });
-                }
-                "proxy:restore" => {
-                    let svc = service.clone();
-                    let item = proxy_evt.clone();
-                    std::thread::spawn(move || {
-                        let result = if svc.database().settings.system_proxy { svc.set_system_proxy(false).map(|_| ()) } else { Ok(()) };
-                        let _ = item.set_checked(svc.database().settings.system_proxy);
-                        if let Err(err) = result { eprintln!("Veyro tray restore proxy error: {err}"); }
-                    });
-                }
-                "route:rule" | "route:global" | "route:direct" => {
-                    let mode = id.split(':').nth(1).unwrap_or("rule").to_string();
-                    let svc = service.clone();
-                    let (ri, gi, di) = (rule_evt.clone(), global_evt.clone(), direct_evt.clone());
-                    std::thread::spawn(move || {
-                        let mut next = svc.database().settings.clone();
-                        next.route_mode = mode;
-                        let result = svc.update_settings(next).map(|_| ());
-                        let actual = svc.database().settings.route_mode;
-                        let _ = ri.set_checked(actual == "rule");
-                        let _ = gi.set_checked(actual == "global");
-                        let _ = di.set_checked(actual == "direct");
-                        if let Err(err) = result { eprintln!("Veyro tray route error: {err}"); }
-                    });
-                }
-                "tun:toggle" => {
-                    let svc = service.clone();
-                    let item = tun_evt.clone();
-                    let handle = app.clone();
-                    std::thread::spawn(move || {
-                        let mut next = svc.database().settings.clone();
-                        next.tun_mode = !next.tun_mode;
-                        let result = svc.update_settings(next).map(|_| ());
-                        let _ = item.set_checked(svc.database().settings.tun_mode);
-                        if let Err(err) = result {
-                            eprintln!("Veyro tray TUN error: {err}");
-                            show_main_window(&handle);
-                        }
-                    });
-                }
-                "core:toggle" => {
-                    let svc = service.clone();
-                    let handle = app.clone();
-                    std::thread::spawn(move || {
-                        let result = if svc.status().running { svc.stop_core().map(|_| ()) } else { svc.start_core().map(|_| ()) };
-                        if let Err(err) = result { eprintln!("Veyro tray core error: {err}"); show_main_window(&handle); }
-                    });
-                }
-                "core:reload" => {
-                    let svc = service.clone();
-                    let handle = app.clone();
-                    std::thread::spawn(move || {
-                        if let Err(err) = svc.restart_core() { eprintln!("Veyro tray reload error: {err}"); show_main_window(&handle); }
-                    });
-                }
-                "subs:update" => {
-                    let svc = service.clone();
-                    std::thread::spawn(move || { let _ = svc.update_all_subscriptions_via_proxy(); });
-                }
-                "nodes:import" => match clipboard::read_text() {
-                    Ok(text) if !text.trim().is_empty() => {
-                        let result = service.import_profiles(&text, None);
-                        if !result.errors.is_empty() { eprintln!("Veyro tray import: {}", result.errors.join(" | ")); }
-                        if result.imported > 0 || !result.errors.is_empty() { show_main_window(app); }
-                    }
-                    Ok(_) => eprintln!("Veyro tray import: 剪贴板为空"),
-                    Err(err) => { eprintln!("Veyro tray import: {err}"); show_main_window(app); }
-                },
-                "proxy:copy" => {
-                    let port = service.database().settings.client_port;
-                    let command = format!("$env:HTTP_PROXY='http://127.0.0.1:{port}'; $env:HTTPS_PROXY='http://127.0.0.1:{port}'; $env:ALL_PROXY='socks5h://127.0.0.1:{port}'");
-                    if let Err(err) = clipboard::write_text(&command) { eprintln!("Veyro tray copy command: {err}"); }
-                }
-                _ => {
-                    if let Some(profile_id) = id.strip_prefix("profile:") {
-                        if node_items.iter().any(|(nid, _)| nid == profile_id) {
-                            let pid = profile_id.to_string();
-                            let svc = service.clone();
-                            let handle = app.clone();
-                            let items = node_items.clone();
-                            std::thread::spawn(move || {
-                                let result = svc.select_profile(&pid).map(|_| ());
-                                let actual = svc.database().settings.selected_profile;
-                                for (nid, item) in &items { let _ = item.set_checked(actual.as_deref() == Some(nid.as_str())); }
-                                if let Err(err) = result { eprintln!("Veyro tray profile error: {err}"); show_main_window(&handle); }
-                            });
-                        }
-                    }
-                }
-            }
+            handle_tray_menu_event(app, event.id().as_ref(), &service);
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
                 show_main_window(tray.app_handle());
+                notify_state_changed(tray.app_handle(), "show", None);
             }
         })
         .build(app)?;
@@ -696,6 +825,7 @@ fn main() {
             rename_group,
             delete_group,
             update_settings,
+            sync_tray,
             set_system_proxy,
             set_startup,
             fetch_exit_info,

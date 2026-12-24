@@ -44,6 +44,8 @@ const state = {
   settingsDraft: null,
   ruleDraft: null,
   polling: false,
+  syncing: false,
+  syncQueued: false,
   lastStatusKey: '',
   tauriWindow: null
 };
@@ -166,6 +168,61 @@ async function reloadData() {
   if (state.groupFilter !== 'all' && !state.db.groups.some((g) => g.id === state.groupFilter)) state.groupFilter = 'all';
   applyAppearance();
   paintSidebar();
+  requestTraySync();
+}
+
+function statusKey(cur) {
+  cur = cur || {};
+  return (cur.running ? '1' : '0') + '|' + (cur.profileId || '') + '|' + (cur.engine || '') + '|' + (cur.systemProxy ? '1' : '0') + '|' + (cur.tunMode ? '1' : '0') + '|' + (cur.routeMode || '') + '|' + (cur.selectedProfile || '');
+}
+function requestTraySync() {
+  if (!window.__TAURI__ || !window.__TAURI__.core) return;
+  api('sync_tray').catch(() => {});
+}
+// Pull a full backend snapshot after tray actions or other out-of-page mutations.
+async function syncFromBackend(source) {
+  if (!state.db) return;
+  if (state.syncing) { state.syncQueued = true; return; }
+  state.syncing = true;
+  try {
+    do {
+      state.syncQueued = false;
+      const settingsDraftDirty = !!state.settingsDraft && settingsDirty();
+      const ruleDraftDirty = !!state.ruleDraft && rulesDirty();
+      const prevKey = statusKey(state.status);
+      await reloadData();
+      if (state.settingsDraft && !settingsDraftDirty) state.settingsDraft = null;
+      if (state.ruleDraft && !ruleDraftDirty) state.ruleDraft = null;
+      const nextKey = statusKey(state.status);
+      state.lastStatusKey = nextKey;
+      renderCurrent();
+      if (state.page === 'logs') pollLogs();
+      if (nextKey !== prevKey) {
+        state.exit.data = null;
+        state.exit.lastAt = 0;
+        state.ipExit.lastAt = 0;
+        if (state.page === 'dashboard' || (state.page === 'ip' && state.ipView === 'native' && state.ipExit.mode === null)) loadExitInfo(true);
+      }
+    } while (state.syncQueued);
+  } catch (_) {
+    // Keep the previous snapshot; the next poll, focus or tray event retries the sync.
+  } finally {
+    state.syncing = false;
+  }
+}
+function installBackendSync() {
+  try {
+    const eventApi = window.__TAURI__ && window.__TAURI__.event;
+    if (eventApi && eventApi.listen) {
+      Promise.resolve(eventApi.listen('veyro-state-changed', (event) => {
+        const payload = (event && event.payload) || {};
+        if (payload.error) toast('托盘操作未完成：' + payload.error, 'error', 5600);
+        syncFromBackend('tray');
+      })).catch(() => {});
+    }
+  } catch (_) {}
+  window.addEventListener('focus', () => { if (state.db) syncFromBackend('focus'); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.db) syncFromBackend('visibility'); });
 }
 
 function resolvedTheme(themeOverride) {
@@ -481,26 +538,21 @@ async function pollStatus() {
   state.polling = true;
   try {
     const cur = await api('get_status');
-    const prev = state.status || {};
     state.status = cur;
     state.samplesDown.push(cur.downloadSpeed || 0);
     state.samplesUp.push(cur.uploadSpeed || 0);
     if (state.samplesDown.length > 40) { state.samplesDown.shift(); state.samplesUp.shift(); }
-    const key = (cur.running ? '1' : '0') + '|' + (cur.profileId || '') + '|' + (cur.engine || '') + '|' + (cur.systemProxy ? '1' : '0') + '|' + (cur.tunMode ? '1' : '0') + '|' + (cur.routeMode || '');
+    const key = statusKey(cur);
     if (state.lastStatusKey && state.lastStatusKey !== key) {
-      state.exit.data = null;
-      paintSidebar();
-      if (state.page === 'dashboard' || state.page === 'profiles') renderCurrent();
-      state.exit.lastAt = 0;
-      state.ipExit.lastAt = 0;
-      if (state.page === 'dashboard' || (state.page === 'ip' && state.ipView === 'native' && state.ipExit.mode === null)) loadExitInfo(true);
-      if (state.page === 'subscriptions') renderCurrent();
+      // Backend changed outside this page (tray or another entry point): reload the full snapshot,
+      // not only status, so switches and labels rendered from state.db follow immediately.
+      await syncFromBackend('poll');
     } else {
       paintLive();
       const miniDot = document.querySelector('#sidebar-profile .status-dot');
       if (miniDot) miniDot.classList.toggle('on', !!cur.running);
+      state.lastStatusKey = key;
     }
-    state.lastStatusKey = key;
   } catch (_) {
   } finally {
     state.polling = false;

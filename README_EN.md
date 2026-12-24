@@ -20,10 +20,18 @@
 Get the latest Windows package from **[GitHub Releases](https://github.com/DevinWu66/Veyro/releases/latest)**:
 
 ```text
-Veyro-v0.2.0-windows-x64.zip
+Veyro-v0.2.1-windows-x64.zip
 ```
 
-### What's new in v0.2.0
+### What's new in v0.2.1
+
+- **Tray actions now update the main window in real time** — toggling system proxy, routing mode (Rule / Global / Direct), TUN, node selection or core state from the tray makes the Veyro window reload the persisted backend state and immediately refresh the matching buttons, switches, active node and status text instead of showing stale state.
+- **Tray checkmarks reflect the real state** — menu checks stay aligned with backend settings after tray actions, the node menu is rebuilt when the subscription or node list changes, and the tray resyncs after settings changes from the window or when the window is reopened or focused.
+- **TUN really toggles the data plane and its UI** — enabling TUN adds the sing-box `tun` inbound and creates the Veyro virtual adapter; disabling removes both, while the switch and running status update together. Attempting to enable TUN without elevation now produces an explicit message.
+- **Failures are visible** — failed tray actions restore and show the main window, display an error toast and write an entry to the runtime log instead of failing silently.
+- **UI and networking behavior carried over from v0.2.0** — graphite / Clear Blue themes, the Dark Titanium Metallic power button, Dashboard layout and existing networking capabilities are unchanged.
+
+### v0.2.0 UI refinement (previous release)
 
 - **All three appearances preserved** — graphite dark keeps its muted slate surfaces and steel-blue accents; the light appearance is refined as Premium Clear Blue 1.0 with bright cool-white cards and clear steel-blue interaction colours; System continues to follow Windows light / dark changes live.
 - **Appearance choices persist immediately** — clicking Graphite, Clear Blue light or System saves the preference at once, so returning to the Dashboard or restarting keeps the selection without committing unrelated unsaved settings.
@@ -32,7 +40,7 @@ Veyro-v0.2.0-windows-x64.zip
 - **New metallic V brand mark** — the blue-silver V artwork now drives the Sidebar, window, system tray and executable icons.
 - **Layout and functionality unchanged** — the Dashboard proportions, 4:3:3 lower row, numeric hierarchy, Sidebar structure, vertical scrolling and every networking feature stay intact. Rust backend, sing-box / Xray, system proxy, TUN, routing and data logic are untouched.
 
-The archive contains the application, bundled proxy cores, and Geo data. Extract the whole archive and run `Veyro.exe`. The first launch requests administrator elevation for the TUN adapter. Add your own subscription or nodes, choose a node, then press the power button to connect.
+The archive already contains the application executable `Veyro/Veyro.exe`, the bundled proxy cores and Geo data; no separate build or executable download is needed. Extract the whole archive and run `Veyro.exe`. The first launch requests administrator elevation for the TUN adapter. Add your own subscription or nodes, choose a node, then press the power button to connect.
 
 The release archive contains **no nodes, subscriptions, user configuration, or credentials**. Local data is created under `%APPDATA%\Veyro`. A `.sha256` checksum is attached to every release.
 
@@ -42,7 +50,7 @@ The release archive contains **no nodes, subscriptions, user configuration, or c
 - **Dual cores** — sing-box 1.14.10 and Xray 26.11.9 with config generation, lifecycle management, restart, and cleanup.
 - **Protocols** — VMess, VLESS (TLS / Reality / Vision), Trojan, Shadowsocks, SOCKS5 / HTTP(S), Hysteria2, TUIC v5, subject to each core's capabilities.
 - **Routing** — rule, global, and direct modes; LAN / mainland China bypass, ad blocking, and custom rules.
-- **Windows integration** — system proxy with original-setting restore, TUN virtual adapter, full-machine physical NIC traffic sampling, and a rich system tray menu.
+- **Windows integration** — system proxy with original-setting restore, TUN virtual adapter, full-machine physical NIC traffic sampling, and a rich system tray menu whose actions, checkmarks and main window stay in sync.
 - **Close to tray and single instance** — the default minimize-to-tray preference keeps the proxy running after the window closes; relaunching restores the existing window without adding duplicate tray icons.
 - **Nodes and subscriptions** — search, sort, group, import, edit, latency/speed tests, subscription updates and usage information.
 - **Accurate exit reporting** — the Dashboard reflects the actually effective route; the native IP page also offers manual proxy/direct diagnostic queries.

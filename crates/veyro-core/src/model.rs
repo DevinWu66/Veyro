@@ -577,6 +577,8 @@ pub struct RuntimeStatus {
     pub engine: String,
     pub profile_id: Option<String>,
     pub profile_name: Option<String>,
+    /// 当前选中的节点，内核停止时也保留；托盘切换节点后界面据此同步。
+    pub selected_profile: Option<String>,
     pub local_port: u16,
     pub api_port: u16,
     pub route_mode: String,
@@ -598,6 +600,7 @@ impl RuntimeStatus {
             engine: settings.engine.clone(),
             profile_id: None,
             profile_name: None,
+            selected_profile: settings.selected_profile.clone(),
             local_port: settings.client_port,
             api_port: settings.api_port,
             route_mode: settings.route_mode.clone(),

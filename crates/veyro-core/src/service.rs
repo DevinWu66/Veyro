@@ -571,7 +571,7 @@ impl VeyroService {
         &self.runtime_dir
     }
 
-    fn push_log(&self, level: &str, source: &str, message: &str) {
+    pub fn push_log(&self, level: &str, source: &str, message: &str) {
         push_log_ring(
             &self.logs,
             LogEntry {
@@ -667,10 +667,15 @@ impl VeyroService {
         if incoming.client_port == incoming.api_port {
             return Err("本地端口与 API 端口不能相同".into());
         }
+        let old = self.db.read().settings.clone();
         if incoming.tun_mode && incoming.engine == "xray" {
             return Err("TUN 模式仅支持 sing-box 内核，请先切换内核".into());
         }
-        let old = self.db.read().settings.clone();
+        // Fail before persisting or stopping the running core: a non-elevated process would otherwise
+        // save tun_mode=true, kill the working core and leave the user with no connectivity at all.
+        if incoming.tun_mode && !old.tun_mode && incoming.engine == "sing-box" && !system::is_elevated() {
+            return Err("TUN 虚拟网卡需要管理员权限：请退出 Veyro，右键以管理员身份重新启动后再开启 TUN".into());
+        }
         if incoming.start_with_windows != old.start_with_windows {
             let exe = std::env::current_exe().map_err(|e| format!("获取程序路径失败: {e}"))?;
             system::set_startup(incoming.start_with_windows, &exe)?;

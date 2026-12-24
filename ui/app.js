@@ -760,12 +760,13 @@ async function initApp() {
     $('#view').innerHTML = '<div class="boot-screen boot-error"><div class="boot-title">Veyro 需要桌面运行时</div><div class="boot-sub">请通过编译后的 Veyro 桌面程序打开本界面，Tauri IPC 桥接在普通浏览器中不可用。</div></div>';
     return;
   }
+  installBackendSync();
   try {
     const boot = await api('get_bootstrap');
     state.boot = boot;
     state.db = boot.db;
     state.status = boot.status;
-    state.lastStatusKey = ((boot.status.running ? '1' : '0') + '|' + (boot.status.profileId || '') + '|' + (boot.status.engine || ''));
+    state.lastStatusKey = statusKey(boot.status);
     state.samplesDown = Array.from({ length: 24 }, () => 0);
     state.samplesUp = Array.from({ length: 24 }, () => 0);
     applyAppearance();
