@@ -13,7 +13,7 @@
 
 ![Veyro Dashboard — light theme](docs/screenshots/dashboard-light.png)
 
-> Captured from the real Veyro v0.2.0 interface: graphite above, Premium Clear Blue below. For privacy, the proxy server hostname and port, the current IP value (flag and location), public exit IP, subscription provider name, active node name, protocol/transport/security tags, and latency details are pixelated; the IP score is intentionally left visible.
+> Captured from the real Veyro v0.2.0 interface: graphite above, Premium Clear Blue below. For privacy, the proxy server hostname and port, the displayed current-IP and current-exit values (flags, locations and exit IPs), subscription provider name, active node name, protocol/transport/security tags, and latency details are pixelated; the IP score is intentionally left visible.
 
 ## Download
 
