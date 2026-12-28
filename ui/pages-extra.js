@@ -30,7 +30,7 @@ function renderRoutingPage() {
         toggleRow('home', '绕过局域网与私有地址', '私有 IP、本机地址与常见内网域名不经过代理', 'bypassLan', s.bypassLan) +
         toggleRow('mapPin', '中国大陆地址直连', '命中 geosite-cn 与 geoip-cn 的流量直连，其余走代理', 'bypassCn', s.bypassCn) +
         toggleRow('shield', '拦截广告与追踪域名', '命中 geosite-category-ads-all 的请求由内核直接拒绝', 'blockAds', s.blockAds) +
-        toggleRow('plug', 'TUN 虚拟网卡模式', xrayTun ? '当前选择 Xray 内核；TUN 仅由 sing-box 提供，切换内核后可用' : '通过虚拟网卡接管全局流量，需要管理员权限；实验性功能', 'tunMode', s.tunMode, xrayTun, 'green') +
+        toggleRow('plug', 'TUN 虚拟网卡模式', xrayTun ? '当前选择 Xray 内核；TUN 仅由 sing-box 提供，切换内核后可用' : '通过虚拟网卡接管全局流量，需要管理员权限；仅内核运行时生效，停止内核会撤销实际接管并恢复直连，下次启动按此开关自动恢复', 'tunMode', s.tunMode, xrayTun, 'green') +
       '</div></div>' +
       '<div class="card section-card"><div class="section-head"><div><h3 class="section-title">' + icon('edit', 'icon-sm') + '自定义分流规则</h3><p class="section-desc">每行一个域名后缀、IP 或 CIDR。规则按「阻断 → 强制代理 → 国内直连 → 自定义直连」顺序匹配。</p></div></div>' +
         '<div class="rule-field"><label>强制走代理 <span class="hint">domain / IP / CIDR</span></label><textarea data-rule-field="customProxy" placeholder="example.com&#10;203.0.113.0/24">' + esc(draft.customProxy) + '</textarea></div>' +
@@ -86,7 +86,7 @@ function renderSettingsPage() {
       '</div>' +
       '<div class="card settings-card"><div class="section-head"><div><h3 class="section-title">' + icon('shield', 'icon-sm') + '系统集成</h3><p class="section-desc">系统代理修改 Windows 当前用户设置，关闭时自动恢复原配置。</p></div></div>' +
         '<div class="toggle-list">' +
-          '<div class="toggle-row"><div class="toggle-ico">' + icon('globe') + '</div><div class="toggle-copy"><b>Windows 系统代理</b><small>将 WinINet 代理指向 127.0.0.1:' + d.clientPort + '，保存后立即生效</small></div>' + draftSwitch('systemProxy', d.systemProxy, true) + '</div>' +
+          '<div class="toggle-row"><div class="toggle-ico">' + icon('globe') + '</div><div class="toggle-copy"><b>Windows 系统代理</b><small>将 WinINet 代理指向 127.0.0.1:' + d.clientPort + '；仅内核运行时生效，停止内核会还原系统代理并恢复直连，下次启动按此开关自动恢复</small></div>' + draftSwitch('systemProxy', d.systemProxy, true) + '</div>' +
           '<div class="toggle-row"><div class="toggle-ico">' + icon('power') + '</div><div class="toggle-copy"><b>开机自动启动</b><small>写入当前用户启动项，登录 Windows 后自动运行 Veyro</small></div>' + draftSwitch('startWithWindows', d.startWithWindows) + '</div>' +
           '<div class="toggle-row"><div class="toggle-ico">' + icon('inbox') + '</div><div class="toggle-copy"><b>关闭按钮最小化到托盘</b><small>保留后台内核运行；点击窗口关闭按钮时隐藏到托盘，可从托盘重新打开或退出</small></div>' + draftSwitch('minimizeToTray', d.minimizeToTray) + '</div>' +
         '</div>' +

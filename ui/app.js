@@ -192,6 +192,9 @@ async function handleClick(event) {
     case 'close-modal': closeModal(); break;
     case 'reload-boot': window.location.reload(); break;
     case 'toggle-core': {
+      const remembered = [];
+      if (state.db && state.db.settings.systemProxy) remembered.push('系统代理');
+      if (state.db && state.db.settings.tunMode) remembered.push('TUN');
       await runAction('core', async () => {
         let result;
         try { result = state.status && state.status.running ? await api('stop_core') : await api('start_core'); }
@@ -202,11 +205,13 @@ async function handleClick(event) {
         renderCurrent();
         state.exit.data = null;
         refreshActualExit();
-        toast(result.running ? '连接已建立，本地代理开始工作' : '内核已停止，系统代理状态保持不变', 'success');
+        const stoppedMessage = '内核已停止，网络恢复直连' + (remembered.length ? '；已记住' + remembered.join('、') + '开启状态，下次启动自动恢复' : '');
+        toast(result.running ? '连接已建立，本地代理开始工作' : stoppedMessage, 'success', remembered.length ? 5600 : 3200);
       });
       break;
     }
     case 'toggle-proxy': {
+      const running = !!(state.status && state.status.running);
       await runAction('proxy', async () => {
         const enable = !state.db.settings.systemProxy;
         const status = await api('set_system_proxy', { enabled: enable });
@@ -216,7 +221,10 @@ async function handleClick(event) {
         renderCurrent();
         state.exit.data = null;
         refreshActualExit();
-        toast(enable ? 'Windows 系统代理已开启' : 'Windows 系统代理已关闭并恢复', 'success');
+        const message = enable
+          ? (running ? 'Windows 系统代理已开启' : '已记住系统代理开启状态，启动内核后自动恢复')
+          : (running ? 'Windows 系统代理已关闭并恢复' : '已关闭系统代理的自动恢复');
+        toast(message, 'success', running ? 3200 : 4800);
       });
       break;
     }
@@ -231,9 +239,14 @@ async function handleClick(event) {
     case 'toggle-field': {
       const field = actionEl.dataset.field;
       if (!field) break;
+      const running = !!(state.status && state.status.running);
       const next = clone(state.db.settings);
       next[field] = !next[field];
-      await runAction('settings', async () => { await persistSettings(next, next[field] ? '已开启对应选项' : '已关闭对应选项', true); });
+      const tunField = field === 'tunMode';
+      const message = next[field]
+        ? (tunField && !running ? '已记住 TUN 开启状态，启动内核后自动恢复' : '已开启对应选项')
+        : (tunField && !running ? '已关闭 TUN 的自动恢复' : '已关闭对应选项');
+      await runAction('settings', async () => { await persistSettings(next, message, true); });
       break;
     }
     case 'refresh-exit':
@@ -512,7 +525,8 @@ async function handleClick(event) {
         if (next.tunMode && next.engine === 'xray') { toast('TUN 模式仅支持 sing-box，请关闭 TUN 或切换内核', 'warn'); return; }
         if (!next.clientPort || !next.apiPort) { toast('端口必须大于 0', 'warn'); return; }
         if (Number(next.clientPort) === Number(next.apiPort)) { toast('本地代理端口与 API 端口不能相同', 'warn'); return; }
-        await persistSettings(next, '设置已保存并应用', true);
+        const running = !!(state.status && state.status.running);
+        await persistSettings(next, running ? '设置已保存并应用' : '设置已保存，启动内核时按当前开关状态生效', true);
       });
       break;
     }

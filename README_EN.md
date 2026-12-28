@@ -20,10 +20,21 @@
 Get the latest Windows package from **[GitHub Releases](https://github.com/DevinWu66/Veyro/releases/latest)**:
 
 ```text
-Veyro-v0.2.1-windows-x64.zip
+Veyro-v0.3.0-windows-x64.zip
 ```
 
-### What's new in v0.2.1
+> **First-run note for Windows:** this release is not signed with a commercial code-signing certificate, so SmartScreen may show “Windows protected your PC”. Before extracting, right-click the downloaded ZIP → **Properties** → check **Unblock** → **Apply**. If already extracted, do the same for `Veyro.exe`, or choose **More info → Run anyway** in SmartScreen.
+
+### What's new in v0.3.0
+
+- **Fail-open direct networking when the core stops** — stopping the core manually, an unexpected core exit, or a failed start immediately restores the original WinINet settings, terminates the child process and removes the actual TUN takeover. Windows never keeps pointing at a dead local proxy, and desktop traffic returns to direct networking.
+- **System proxy and TUN preferences persist** — enabled proxy/TUN states are saved as preferences for the next start. While the core is stopped the actual network stays direct, but the switches are preserved; the next core start automatically restores system proxy and TUN without another click.
+- **Stopped-state changes update the next start** — toggling system proxy or TUN while stopped only updates the saved preference and leaves current Windows proxy settings and adapters untouched; the next start applies the latest preference.
+- **Runtime status matches real interception** — backend runtime status reports only effective proxy/TUN interception, so exit lookups do not mistake a stopped preference for an active proxy. The dashboard keeps enabled switches labelled “已开启” while stopped and notes that they will resume after the core starts; once running it shows the actual proxy endpoint and core version again.
+- **Recovery after crashes, stale startup state and full app restarts** — a force-terminated core restores direct networking while keeping preferences, and the next start restores them automatically. On app startup Veyro clears any leftover WinINet takeover first, then reapplies remembered preferences, avoiding requests to a dead proxy during launch.
+- **Tray synchronization and v0.2.1 fixes remain included** — tray actions refresh the main window and checkmarks in real time, TUN really toggles, and failures are shown and logged.
+
+### v0.2.1 update (previous release)
 
 - **Tray actions now update the main window in real time** — toggling system proxy, routing mode (Rule / Global / Direct), TUN, node selection or core state from the tray makes the Veyro window reload the persisted backend state and immediately refresh the matching buttons, switches, active node and status text instead of showing stale state.
 - **Tray checkmarks reflect the real state** — menu checks stay aligned with backend settings after tray actions, the node menu is rebuilt when the subscription or node list changes, and the tray resyncs after settings changes from the window or when the window is reopened or focused.
@@ -31,7 +42,7 @@ Veyro-v0.2.1-windows-x64.zip
 - **Failures are visible** — failed tray actions restore and show the main window, display an error toast and write an entry to the runtime log instead of failing silently.
 - **UI and networking behavior carried over from v0.2.0** — graphite / Clear Blue themes, the Dark Titanium Metallic power button, Dashboard layout and existing networking capabilities are unchanged.
 
-### v0.2.0 UI refinement (previous release)
+### v0.2.0 UI refinement (earlier release)
 
 - **All three appearances preserved** — graphite dark keeps its muted slate surfaces and steel-blue accents; the light appearance is refined as Premium Clear Blue 1.0 with bright cool-white cards and clear steel-blue interaction colours; System continues to follow Windows light / dark changes live.
 - **Appearance choices persist immediately** — clicking Graphite, Clear Blue light or System saves the preference at once, so returning to the Dashboard or restarting keeps the selection without committing unrelated unsaved settings.

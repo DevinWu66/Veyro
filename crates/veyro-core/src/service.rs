@@ -528,9 +528,22 @@ impl VeyroService {
         let mut db = store.load()?;
         let runtime_dir = resolve_runtime_dir(runtime_dir);
         let proxy_backup_path = data_dir.join("proxy_backup.json");
-        // Reconcile proxy state with the OS. Only claim ownership of a proxy that has our backup.
+        // Fail open before the core is (re)started. A backup means a previous process may have
+        // left WinINet pointed at our local port. Restore the captured original first; start_core
+        // applies the user's remembered preference again if it was enabled. Never rewrite
+        // system_proxy/tun_mode here: those flags are persisted preferences, not active state.
         let registry_enabled = system::read_proxy_state().unwrap_or(false);
-        db.settings.system_proxy = proxy_backup_path.exists() && registry_enabled;
+        if proxy_backup_path.exists() {
+            if registry_enabled {
+                if let Err(err) = system::disable_system_proxy(&proxy_backup_path) {
+                    eprintln!("[Veyro] 启动前恢复系统代理失败: {err}");
+                }
+            } else {
+                // The OS no longer points at Veyro (for example the user disabled it manually).
+                // Drop only our stale backup instead of overwriting the user's current choice.
+                let _ = fs::remove_file(&proxy_backup_path);
+            }
+        }
         db.settings.start_with_windows = system::startup_enabled();
         db.normalize();
         store.save(&db)?;
@@ -559,6 +572,8 @@ impl VeyroService {
             if let Err(err) = service.start_core() {
                 service.push_log("error", "app", &format!("自动启动内核失败: {err}"));
             }
+        } else if let Err(err) = service.restore_direct("内核未运行") {
+            service.push_log("error", "app", &format!("恢复直连网络失败: {err}"));
         }
         Ok(service)
     }
@@ -614,7 +629,6 @@ impl VeyroService {
     }
 
     pub fn status(&self) -> RuntimeStatus {
-        let settings = self.db.read().settings.clone();
         let mut guard = self.running.lock();
         let mut exited: Option<String> = None;
         if let Some(proc) = guard.as_mut() {
@@ -631,11 +645,15 @@ impl VeyroService {
         }
         if let Some(msg) = exited {
             guard.take();
-            *self.last_exit_error.lock() = Some(msg.clone());
-            drop(guard);
             self.push_log("error", "app", &msg);
-            guard = self.running.lock();
+            let mut error = msg;
+            if let Err(cleanup) = self.restore_direct("内核已退出") {
+                self.push_log("error", "app", &format!("内核退出后恢复直连网络失败: {cleanup}"));
+                error = format!("{error}；恢复直连失败: {cleanup}");
+            }
+            *self.last_exit_error.lock() = Some(error);
         }
+        let settings = self.db.read().settings.clone();
         let mut status = RuntimeStatus::idle(&settings);
         if let Some(proc) = guard.as_ref() {
             status.running = true;
@@ -646,6 +664,10 @@ impl VeyroService {
             status.profile_name = Some(proc.profile_name.clone());
             status.local_port = settings.client_port;
             status.api_port = settings.api_port;
+            // RuntimeStatus describes what is actually intercepting traffic. The remembered
+            // preferences live in db.settings and become active only with a running core.
+            status.system_proxy = settings.system_proxy;
+            status.tun_mode = settings.tun_mode;
         }
         status.last_error = self.last_exit_error.lock().clone();
         drop(guard);
@@ -667,10 +689,15 @@ impl VeyroService {
         if incoming.client_port == incoming.api_port {
             return Err("本地端口与 API 端口不能相同".into());
         }
+        // Reconcile a dead child first. Its exit must restore direct networking before
+        // any new settings are validated or persisted.
+        let was_running = self.status().running;
         let old = self.db.read().settings.clone();
         if incoming.tun_mode && incoming.engine == "xray" {
             return Err("TUN 模式仅支持 sing-box 内核，请先切换内核".into());
         }
+        // While stopped, system_proxy/tun_mode are remembered preferences for the next start,
+        // not active OS interception. They can be changed without touching WinINet or TUN.
         // Fail before persisting or stopping the running core: a non-elevated process would otherwise
         // save tun_mode=true, kill the working core and leave the user with no connectivity at all.
         if incoming.tun_mode && !old.tun_mode && incoming.engine == "sing-box" && !system::is_elevated() {
@@ -681,10 +708,14 @@ impl VeyroService {
             system::set_startup(incoming.start_with_windows, &exe)?;
             self.push_log("info", "app", if incoming.start_with_windows { "已开启开机自启" } else { "已关闭开机自启" });
         }
-        if incoming.system_proxy != old.system_proxy {
-            self.apply_system_proxy(incoming.system_proxy, incoming.client_port)?;
-        } else if incoming.system_proxy && incoming.client_port != old.client_port {
-            self.apply_system_proxy(true, incoming.client_port)?;
+        // Only a running core may change the OS proxy. A stopped core already restored direct
+        // networking, so persisting the switch is enough; start_core will apply it later.
+        if was_running {
+            if incoming.system_proxy != old.system_proxy {
+                self.apply_system_proxy(incoming.system_proxy, incoming.client_port)?;
+            } else if incoming.system_proxy && incoming.client_port != old.client_port {
+                self.apply_system_proxy(true, incoming.client_port)?;
+            }
         }
         let restart_keys_changed = incoming.engine != old.engine
             || incoming.client_port != old.client_port
@@ -699,7 +730,6 @@ impl VeyroService {
             || incoming.tun_mode != old.tun_mode
             || incoming.log_level != old.log_level
             || incoming.selected_profile != old.selected_profile;
-        let was_running = self.running.lock().is_some();
         {
             let mut db = self.db.write();
             db.settings = incoming;
@@ -708,8 +738,10 @@ impl VeyroService {
         }
         self.push_log("info", "app", "设置已保存");
         if was_running && restart_keys_changed {
-            self.stop_core()?;
-            if let Err(err) = self.start_core() {
+            // Hot reload keeps the requested proxy/TUN modes. If the new core cannot start,
+            // restart_core fails open so the desktop returns to direct networking while the
+            // remembered switch preferences remain saved for the next start.
+            if let Err(err) = self.restart_core() {
                 self.push_log("error", "app", &format!("应用新设置后内核启动失败: {err}"));
                 return Err(format!("设置已保存，但内核重启失败: {err}"));
             }
@@ -728,6 +760,36 @@ impl VeyroService {
         Ok(())
     }
 
+    /// Fail open: a stopped or exited core must never leave the desktop pointing at a dead
+    /// local proxy port or an unmanaged TUN. Restore WinINet only when our backup proves we
+    /// own the change. Persisted system_proxy/tun_mode flags stay untouched as the user's
+    /// remembered preference for the next start.
+    /// Callers hold the running-core lock so a concurrent start cannot be disabled by mistake.
+    fn restore_direct(&self, reason: &str) -> Result<(), String> {
+        let settings = self.db.read().settings.clone();
+        let mut errors: Vec<String> = Vec::new();
+        if self.proxy_backup_path.exists() {
+            match system::disable_system_proxy(&self.proxy_backup_path) {
+                Ok(()) => self.push_log("info", "app", &format!("{reason}，系统代理已恢复为原设置，流量回到本机直连")),
+                Err(err) => {
+                    let msg = format!("恢复系统代理失败: {err}");
+                    self.push_log("error", "app", &msg);
+                    errors.push(msg);
+                }
+            }
+        }
+        if settings.tun_mode {
+            self.push_log("info", "app", &format!("{reason}，TUN 接管已撤销，流量回到本机直连"));
+        }
+        let mut remembered = Vec::new();
+        if settings.system_proxy { remembered.push("系统代理"); }
+        if settings.tun_mode { remembered.push("TUN"); }
+        if !remembered.is_empty() {
+            self.push_log("info", "app", &format!("已记住{}开启状态，下次启动内核时自动恢复", remembered.join("、")));
+        }
+        if errors.is_empty() { Ok(()) } else { Err(errors.join("；")) }
+    }
+
     pub fn set_system_proxy(&self, enabled: bool) -> Result<RuntimeStatus, String> {
         let mut settings = self.db.read().settings.clone();
         settings.system_proxy = enabled;
@@ -742,7 +804,7 @@ impl VeyroService {
     }
 
     pub fn select_profile(&self, id: &str) -> Result<RuntimeStatus, String> {
-        let was_running = self.running.lock().is_some();
+        let was_running = self.status().running;
         {
             let mut db = self.db.write();
             if !db.profiles.iter().any(|p| p.id == id) {
@@ -754,8 +816,7 @@ impl VeyroService {
         let profile_name = self.db.read().profiles.iter().find(|p| p.id == id).map(|p| p.name.clone()).unwrap_or_default();
         self.push_log("info", "app", &format!("已切换节点: {profile_name}"));
         if was_running {
-            self.stop_core()?;
-            match self.start_core() {
+            match self.restart_core() {
                 Ok(status) => return Ok(status),
                 Err(err) => {
                     self.push_log("error", "app", &format!("切换节点后内核启动失败: {err}"));
@@ -803,9 +864,8 @@ impl VeyroService {
             self.store.save(&db)?;
         }
         self.push_log("info", "app", &format!("已保存节点: {}", profile.name));
-        if active_changed && self.running.lock().is_some() {
-            self.stop_core()?;
-            self.start_core()?;
+        if active_changed && self.status().running {
+            self.restart_core()?;
         }
         Ok(profile)
     }
@@ -1198,12 +1258,11 @@ impl VeyroService {
             self.store.save(&db)?;
         }
         self.push_log("info", "app", &format!("订阅「{}」更新完成: 新增 {}，更新 {}，移除 {}", group.name, added, updated_count, removed));
-        let was_running = self.running.lock().is_some();
+        let was_running = self.status().running;
         if active_removed && was_running {
             self.stop_core()?;
         } else if active_changed && was_running {
-            self.stop_core()?;
-            if let Err(err) = self.start_core() {
+            if let Err(err) = self.restart_core() {
                 self.push_log("error", "app", &format!("订阅节点更新后内核重启失败: {err}"));
             }
         }
@@ -1306,6 +1365,28 @@ impl VeyroService {
             drop(guard);
             return Ok(self.status());
         }
+        match self.start_core_locked(&mut guard) {
+            Ok(()) => {
+                drop(guard);
+                Ok(self.status())
+            }
+            Err(err) => {
+                // Any failed or aborted start must fail open: the core is not serving the
+                // local port, so undo WinINet/TUN interception while retaining remembered switches.
+                let cleanup = self.restore_direct("内核未运行");
+                drop(guard);
+                match cleanup {
+                    Ok(()) => Err(err),
+                    Err(cleanup_err) => Err(format!("{err}；恢复直连网络失败: {cleanup_err}")),
+                }
+            }
+        }
+    }
+
+    /// Start the child while the caller holds the running-core lock. On success, ensure the
+    /// requested OS integration is actually applied to the live process; errors bubble up to
+    /// start_core, which kills any half-started child and restores direct networking.
+    fn start_core_locked(&self, guard: &mut Option<RunningCore>) -> Result<(), String> {
         let db = self.db.read().clone();
         let settings = db.settings.clone();
         let selected = settings.selected_profile.clone().ok_or_else(|| "请先从代理节点页选择一个节点".to_string())?;
@@ -1382,30 +1463,50 @@ impl VeyroService {
                 };
                 let msg = if detail.is_empty() { format!("{engine} 内核提前退出 ({exit})") } else { format!("{engine} 内核提前退出 ({exit}): {detail}") };
                 *self.last_exit_error.lock() = Some(msg.clone());
-                drop(guard);
                 self.push_log("error", "app", &msg);
                 return Err(msg);
             }
         }
-        drop(guard);
+        if settings.system_proxy {
+            if let Err(err) = self.apply_system_proxy(true, settings.client_port) {
+                if let Some(mut proc) = guard.take() {
+                    let _ = proc.child.kill();
+                    let _ = proc.child.wait();
+                }
+                return Err(format!("内核已启动，但应用系统代理失败: {err}"));
+            }
+        }
         self.push_log("info", "app", &format!("{engine} 内核已启动 (PID {pid})，本地混合代理 127.0.0.1:{}", settings.client_port));
-        Ok(self.status())
+        Ok(())
     }
 
+    /// User-visible stop: terminate the child and restore direct networking. The saved
+    /// proxy/TUN switch preferences remain for the next start_core.
     pub fn stop_core(&self) -> Result<RuntimeStatus, String> {
-        let taken = self.running.lock().take();
-        if let Some(mut proc) = taken {
+        let mut guard = self.running.lock();
+        if let Some(mut proc) = guard.take() {
             let _ = proc.child.kill();
             let _ = proc.child.wait();
             self.push_log("info", "app", &format!("已停止 {} 内核 (PID {})", proc.engine, proc.pid));
         }
-        Ok(self.status())
+        let cleanup = self.restore_direct("内核已停止");
+        drop(guard);
+        match cleanup {
+            Ok(()) => Ok(self.status()),
+            Err(err) => Err(format!("内核已停止，但恢复直连网络失败: {err}")),
+        }
     }
 
+    /// Hot reload: replace only the core process. Requested proxy/TUN modes survive a
+    /// successful restart; if the replacement cannot start, start_core fails open.
     pub fn restart_core(&self) -> Result<RuntimeStatus, String> {
-        if self.running.lock().is_some() {
-            self.stop_core()?;
+        let mut guard = self.running.lock();
+        if let Some(mut proc) = guard.take() {
+            let _ = proc.child.kill();
+            let _ = proc.child.wait();
+            self.push_log("info", "app", &format!("正在重启 {} 内核 (PID {})", proc.engine, proc.pid));
         }
+        drop(guard);
         self.start_core()
     }
 
@@ -1591,8 +1692,10 @@ impl VeyroService {
         let _ = self.stop_core();
         let mut imported: Database = serde_json::from_str(raw).map_err(|e| format!("备份文件格式无效: {e}"))?;
         imported.normalize();
-        // OS-level integrations remain under the current machine's control.
+        // Importing stops the core, so no interception is active yet. Keep this machine's
+        // remembered proxy/TUN preferences; start_core will honor them on the next start.
         imported.settings.system_proxy = old.system_proxy;
+        imported.settings.tun_mode = old.tun_mode;
         imported.settings.start_with_windows = old.start_with_windows;
         self.store.save(&imported)?;
         *self.db.write() = imported.clone();
@@ -1709,5 +1812,43 @@ mod tests {
         let service2 = VeyroService::new(Some(dir.path().join("data")), None).unwrap();
         let err = service2.start_core().unwrap_err();
         assert!(err.contains("Xray") || err.contains("内核"), "{err}");
+    }
+
+    #[test]
+    fn stopped_core_keeps_remembered_tun_but_reports_it_inactive_on_startup() {
+        let dir = tempdir().unwrap();
+        let data = dir.path().join("data");
+        let store = Store::new(data.clone());
+        let mut db = Database::new();
+        db.settings.tun_mode = true;
+        db.settings.auto_start_core = false;
+        store.save(&db).unwrap();
+        let service = VeyroService::new(Some(data), None).unwrap();
+        assert!(service.database().settings.tun_mode, "remembered preference must survive startup");
+        let status = service.status();
+        assert!(!status.running);
+        assert!(!status.tun_mode, "stopped core must report effective TUN as off");
+        assert!(!status.system_proxy);
+    }
+
+    #[test]
+    fn stopped_core_remembers_proxy_switch_without_touching_os_settings() {
+        let dir = tempdir().unwrap();
+        let service = VeyroService::new(Some(dir.path().join("data")), None).unwrap();
+        assert!(!service.status().running);
+
+        let mut proxy = service.database().settings.clone();
+        proxy.system_proxy = true;
+        let saved = service.update_settings(proxy).expect("stopped core should remember proxy preference");
+        assert!(saved.settings.system_proxy);
+        let status = service.status();
+        assert!(!status.running);
+        assert!(!status.system_proxy, "remembered proxy must not be reported as active");
+        assert!(!service.proxy_backup_path.exists(), "stopped core must not create a WinINet backup");
+
+        let mut off = service.database().settings.clone();
+        off.system_proxy = false;
+        let saved = service.update_settings(off).unwrap();
+        assert!(!saved.settings.system_proxy);
     }
 }

@@ -604,8 +604,9 @@ impl RuntimeStatus {
             local_port: settings.client_port,
             api_port: settings.api_port,
             route_mode: settings.route_mode.clone(),
-            system_proxy: settings.system_proxy,
-            tun_mode: settings.tun_mode,
+            // Settings keep the user's remembered preference; a stopped core never intercepts traffic.
+            system_proxy: false,
+            tun_mode: false,
             upload_speed: 0,
             download_speed: 0,
             upload_total: 0,

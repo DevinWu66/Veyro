@@ -1,5 +1,6 @@
 # Cargo build output
 /target/
+/src-tauri/gen/
 
 # Local runtime logs
 /logs/
@@ -7,3 +8,4 @@
 
 # Local packaged or deployed application
 /dist/
+/release-assets/
